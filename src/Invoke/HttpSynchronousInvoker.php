@@ -114,6 +114,9 @@ final class HttpSynchronousInvoker implements SynchronousInvoker
             $request->payload->bytes,
             $request->deadlineSeconds,
             $https,
+            $peer->policy->tlsCaFile,
+            $peer->policy->allowedPeerAddresses,
+            DestinationGuard::resolvePins($target->instance, $peer->policy),
         ));
         try {
             $payload = ContentMetadata::payloadFrom($raw->headers, $raw->body);

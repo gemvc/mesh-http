@@ -34,12 +34,15 @@ use Gemvc\Mesh\Identity\Crypto\RsaPrivateKey;
 use Gemvc\Mesh\Identity\Enrollment\InMemoryChallengeStore;
 use Gemvc\Mesh\Identity\Enrollment\InMemoryMembershipDirectory;
 use Gemvc\Mesh\Identity\Enrollment\MemberKeyId;
+use Gemvc\Mesh\Identity\Enrollment\NetworkRevocationSource;
 use Gemvc\Mesh\Identity\Enrollment\Rs256Enrollment;
 use Gemvc\Mesh\Identity\Jws\Rs256Signer;
 use Gemvc\Mesh\Identity\Membership\CanonicalMembership;
 use Gemvc\Mesh\Identity\Replay\InMemoryReplayGuard;
 use Gemvc\Mesh\Identity\Trust\Rs256TrustAnchors;
 use Gemvc\Mesh\Identity\Workload\Rs256WorkloadAuthenticator;
+use Gemvc\Mesh\Contracts\Security\ReplayGuard;
+use Gemvc\Mesh\Identity\Clock\InstantClock;
 
 /**
  * Isolated enrollment artifacts for two live HTTP nodes.
@@ -73,9 +76,9 @@ final class TwoNodeHttpFixture
     /**
      * @return FixtureArray
      */
-    public static function enroll(): array
+    public static function enroll(?InstantClock $clock = null): array
     {
-        $clock = new SystemClock();
+        $clock ??= new SystemClock();
         $authority = EphemeralRsaMaterial::generate();
         $ledger = EphemeralRsaMaterial::generate();
         $payment = EphemeralRsaMaterial::generate();
@@ -255,21 +258,32 @@ final class TwoNodeHttpFixture
     /**
      * @param FixtureArray $fixture
      */
-    public static function inbound(array $fixture, string $node): HttpInboundAuthenticator
-    {
+    public static function inbound(
+        array $fixture,
+        string $node,
+        ?ReplayGuard $replays = null,
+        ?NetworkRevocationSource $revocations = null,
+        ?InstantClock $clock = null,
+        ?string $audience = null,
+    ): HttpInboundAuthenticator {
         $issuer = self::issuer($fixture);
         $directory = self::directory($fixture);
         $definition = self::definition($fixture, $node);
         $network = new NetworkId($fixture['network_id']);
 
         return new HttpInboundAuthenticator(
-            new Rs256WorkloadAuthenticator($directory, $issuer, new AbsentRevocation(), new InMemoryReplayGuard()),
+            new Rs256WorkloadAuthenticator(
+                $directory,
+                $issuer,
+                $revocations ?? new AbsentRevocation(),
+                $replays ?? new InMemoryReplayGuard(),
+            ),
             new WorkloadPermissionEvaluator(),
             $definition,
             $network,
             new ServiceId($node),
-            'mesh://' . $fixture['network_id'] . '/' . $node,
-            new SystemClock(),
+            $audience ?? ('mesh://' . $fixture['network_id'] . '/' . $node),
+            $clock ?? new SystemClock(),
         );
     }
 

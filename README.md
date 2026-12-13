@@ -14,4 +14,4 @@ Plain HTTP is allowed only on an explicitly authorized private destination. Auth
 
 There is no production claim for streaming, registry, or distributed replay.
 
-Do not publish `0.1.0` until `tests/Integration/TwoNodeSocketHttpTest.php` passes on real sockets with `CurlHttpTransport`.
+Do not publish `0.1.0` until a human release review. Measured benchmark and footprint: [docs/BENCHMARK.md](docs/BENCHMARK.md), [docs/FOOTPRINT.md](docs/FOOTPRINT.md), [docs/QUALIFICATION.md](docs/QUALIFICATION.md).

@@ -12,6 +12,9 @@
         <testsuite name="Integration">
             <directory>tests/Integration</directory>
             <exclude>tests/Integration/node-server.php</exclude>
+            <exclude>tests/Integration/raw-http-server.php</exclude>
+            <exclude>tests/Integration/tls-server.php</exclude>
+            <exclude>tests/Integration/http-echo.php</exclude>
         </testsuite>
     </testsuites>
 </phpunit>

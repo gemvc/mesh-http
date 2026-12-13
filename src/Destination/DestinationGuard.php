@@ -10,6 +10,9 @@ use Gemvc\Mesh\Contracts\Registry\InstanceRecord;
 
 /**
  * Destinations come only from trusted instance records. The invoker is not an open proxy.
+ *
+ * IP pins, when configured, constrain the connected address. They do not authenticate
+ * the peer. Hostnames, including Docker service names, remain valid without a pin.
  */
 final class DestinationGuard
 {
@@ -39,10 +42,38 @@ final class DestinationGuard
         if ($base['scheme'] === 'http' && !$policy->allowPlainHttp) {
             throw new TransportException('Plain HTTP is not authorized for this destination.');
         }
+        if ($base['scheme'] === 'https' && $policy->tlsCaFile !== null && !is_file($policy->tlsCaFile)) {
+            throw new TransportException('TLS CA file is not readable.');
+        }
+        self::assertPinnedHost($base, $policy);
     }
 
     /**
-     * @return array{scheme: string, origin: string}
+     * CURLOPT_RESOLVE entries that force the connected address to the operator pin.
+     *
+     * @return list<string>
+     */
+    public static function resolvePins(InstanceRecord $instance, TransportPolicy $policy): array
+    {
+        if ($policy->allowedPeerAddresses === []) {
+            return [];
+        }
+        $base = self::validatedBase($instance->baseUrl);
+        $host = $base['host'];
+        $port = $base['port'];
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            if (!in_array($host, $policy->allowedPeerAddresses, true)) {
+                throw new TransportException('Literal destination address is not in the local peer address list.');
+            }
+
+            return [$host . ':' . $port . ':' . $host];
+        }
+
+        return [$host . ':' . $port . ':' . implode(',', $policy->allowedPeerAddresses)];
+    }
+
+    /**
+     * @return array{scheme: string, origin: string, host: string, port: int}
      */
     public static function validatedBase(string $baseUrl): array
     {
@@ -64,14 +95,30 @@ final class DestinationGuard
         if ($host === '') {
             throw new TransportException('Destination URL needs a host.');
         }
-        $port = isset($parts['port']) ? ':' . $parts['port'] : '';
+        $port = isset($parts['port']) ? (int) $parts['port'] : ($scheme === 'https' ? 443 : 80);
         $path = $parts['path'] ?? '';
         if ($path !== '' && $path !== '/') {
             throw new TransportException('Instance base URL must not include an application path.');
         }
-        $origin = $scheme . '://' . self::hostLiteral($host) . $port;
+        $origin = $scheme . '://' . self::hostLiteral($host) . (isset($parts['port']) ? ':' . $parts['port'] : '');
 
-        return ['scheme' => $scheme, 'origin' => $origin];
+        return ['scheme' => $scheme, 'origin' => $origin, 'host' => $host, 'port' => $port];
+    }
+
+    /**
+     * @param array{scheme: string, origin: string, host: string, port: int} $base
+     */
+    private static function assertPinnedHost(array $base, TransportPolicy $policy): void
+    {
+        if ($policy->allowedPeerAddresses === []) {
+            return;
+        }
+        if (filter_var($base['host'], FILTER_VALIDATE_IP) === false) {
+            return;
+        }
+        if (!in_array($base['host'], $policy->allowedPeerAddresses, true)) {
+            throw new TransportException('Literal destination address is not in the local peer address list.');
+        }
     }
 
     private static function hostLiteral(string $host): string

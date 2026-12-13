@@ -40,6 +40,10 @@ Unauthenticated proxy errors are `TransportException`, not `InvocationResponse`.
 
 Both schemes are supported. Plain HTTP is allowed only when the local transport policy sets `allowPlainHttp` for that instance. Plain HTTP has no confidentiality and no TLS server authentication. A private IP, Docker DNS name, or localhost is not identity.
 
+`TransportPolicy::$allowedPeerAddresses`, when non-empty, pins `CURLOPT_RESOLVE` and rejects a connected `CURLINFO_PRIMARY_IP` outside that list. The pin is a routing constraint, not an authentication credential. Docker DNS names remain valid when the list is empty.
+
+Redirects are rejected (`CURLOPT_FOLLOWLOCATION` false; 3xx is `TransportException`). `HTTP(S)_PROXY` is ignored. HTTPS always verifies the peer certificate and hostname. An isolated CA file may be set as `tlsCaFile`.
+
 ## Verification
 
 Loopback unit tests are not the Phase 3 acceptance test. `tests/Integration/TwoNodeSocketHttpTest.php` starts two PHP built-in HTTP processes on ephemeral loopback ports, enrolls independent authority and member keys, and uses production `CurlHttpTransport` over real sockets. Node A invokes Node B; Node B independently invokes Node A. Application `422` bytes stay inside an authenticated response. Temporary PEMs are wiped after the test. This package is not published as `0.1.0` until that test is green.
@@ -50,4 +54,8 @@ Loopback unit tests are not the Phase 3 acceptance test. `tests/Integration/TwoN
 - Replay protection is process-local (`InMemoryReplayGuard`).
 - Streaming and large files are out of scope.
 - End-user authentication (`UserAuthenticator`) is not implemented. `user` and `user_and_workload` endpoints deny.
-- DNS rebinding remains a residual risk on plain HTTP; destinations still come only from local configuration.
+- DNS rebinding remains a residual risk on authorized plain HTTP **without** `allowedPeerAddresses`. Configure IP pins or use HTTPS. Destinations still come only from local configuration.
+- Live replay across PHP built-in server requests needs durable process state; `InMemoryReplayGuard` is one PHP process map.
+- PHP SAPI does not expose `php://input` for `multipart/form-data`. `CurlHttpTransport` still sends the exact multipart bytes.
+
+Measured loopback performance: [BENCHMARK.md](BENCHMARK.md). Source sizes: [FOOTPRINT.md](FOOTPRINT.md). Qualification notes: [QUALIFICATION.md](QUALIFICATION.md).

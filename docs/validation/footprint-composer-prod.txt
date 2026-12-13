@@ -1,0 +1,21 @@
+=== production composer install (no-dev) ===
+dir /var/folders/8g/lxqv2__j65s_t45hyhr_tzwh0000gn/T/tmp.Awh63WICyn
+1092	vendor
+1012	vendor/gemvc
+php files:
+     170
+direct require:
+{
+  "php": ">=8.2",
+  "ext-curl": "*",
+  "ext-openssl": "*",
+  "gemvc/mesh-contracts": "^0.4",
+  "gemvc/mesh-identity": "^0.1.2"
+}
+installed packages:
+gemvc/mesh-contracts 0.4.0
+gemvc/mesh-identity 0.1.2
+packages:
+  gemvc/mesh-contracts 0.4.0
+  gemvc/mesh-identity 0.1.2
+count 2

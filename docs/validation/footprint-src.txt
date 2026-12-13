@@ -1,0 +1,13 @@
+=== mesh-contracts src ===
+464	/Users/ali/projects/mesh-http/vendor/gemvc/mesh-contracts/src
+     113
+=== mesh-identity src ===
+148	/Users/ali/projects/mesh-http/vendor/gemvc/mesh-identity/src
+      31
+=== mesh-http src ===
+112	/Users/ali/projects/mesh-http/src
+      22
+=== byte sizes ===
+  100352
+   73747
+   57019

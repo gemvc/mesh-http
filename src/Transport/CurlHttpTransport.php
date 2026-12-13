@@ -24,18 +24,25 @@ final class CurlHttpTransport implements HttpRoundTrip
         if ($handle === false) {
             throw new TransportException('HTTP client could not start.');
         }
+        $method = $request->method;
+        if ($method === '') {
+            throw new TransportException('HTTP method is empty.');
+        }
         $headers = [];
         foreach ($request->headers as $entry) {
             $headers[] = $entry[0] . ': ' . $entry[1];
         }
         $timeout = (int) max(1, ceil($request->deadlineSeconds));
         $connect = (int) max(1, min(5, $timeout));
+        $headerBlock = '';
+        $body = '';
+        $oversize = false;
         curl_setopt_array($handle, [
-            CURLOPT_CUSTOMREQUEST => $request->method,
+            CURLOPT_CUSTOMREQUEST => $method,
             CURLOPT_HTTPHEADER => $headers,
             CURLOPT_POSTFIELDS => $request->body,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HEADER => true,
+            CURLOPT_RETURNTRANSFER => false,
+            CURLOPT_HEADER => false,
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_MAXREDIRS => 0,
             CURLOPT_CONNECTTIMEOUT => $connect,
@@ -44,28 +51,51 @@ final class CurlHttpTransport implements HttpRoundTrip
             CURLOPT_REDIR_PROTOCOLS => 0,
             CURLOPT_PROXY => '',
             CURLOPT_NOPROXY => '*',
-            CURLOPT_MAXFILESIZE => self::MAX_RESPONSE_BYTES,
             CURLOPT_USERAGENT => 'gemvc-mesh-http/0.1',
+            CURLOPT_HEADERFUNCTION => static function ($ch, string $data) use (&$headerBlock): int {
+                $headerBlock .= $data;
+
+                return strlen($data);
+            },
+            CURLOPT_WRITEFUNCTION => static function ($ch, string $data) use (&$body, &$oversize): int {
+                if (strlen($body) + strlen($data) > CurlHttpTransport::MAX_RESPONSE_BYTES) {
+                    $oversize = true;
+
+                    return 0;
+                }
+                $body .= $data;
+
+                return strlen($data);
+            },
         ]);
+        if ($request->resolvePins !== []) {
+            curl_setopt($handle, CURLOPT_RESOLVE, $request->resolvePins);
+        }
         if ($request->https) {
             curl_setopt($handle, CURLOPT_SSL_VERIFYPEER, true);
             curl_setopt($handle, CURLOPT_SSL_VERIFYHOST, 2);
+            if ($request->tlsCaFile !== null && $request->tlsCaFile !== '') {
+                curl_setopt($handle, CURLOPT_CAINFO, $request->tlsCaFile);
+            }
         }
         $raw = curl_exec($handle);
         $errno = curl_errno($handle);
         $error = curl_error($handle);
         $status = (int) curl_getinfo($handle, CURLINFO_HTTP_CODE);
-        $headerSize = (int) curl_getinfo($handle, CURLINFO_HEADER_SIZE);
+        $peerIp = (string) curl_getinfo($handle, CURLINFO_PRIMARY_IP);
+        if ($oversize) {
+            throw new TransportException('HTTP response exceeded 5 MiB.');
+        }
         if ($raw === false) {
             throw new TransportException('HTTP transport failed: ' . $error, $errno);
         }
-        if (!is_string($raw)) {
-            throw new TransportException('HTTP transport produced no response.');
+        if ($status >= 300 && $status < 400) {
+            throw new TransportException('HTTP redirects are not followed.');
         }
-        $headerBlock = substr($raw, 0, $headerSize);
-        $body = substr($raw, $headerSize);
-        if (strlen($body) > self::MAX_RESPONSE_BYTES) {
-            throw new TransportException('HTTP response exceeded 5 MiB.');
+        if ($request->allowedPeerAddresses !== [] && $peerIp !== '') {
+            if (!in_array($peerIp, $request->allowedPeerAddresses, true)) {
+                throw new TransportException('Connected peer address is not in the local address list.');
+            }
         }
         if ($status < 100 || $status > 599) {
             throw new TransportException('HTTP transport produced no response.');

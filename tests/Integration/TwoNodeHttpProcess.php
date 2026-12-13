@@ -10,6 +10,7 @@ use Gemvc\Mesh\Contracts\Exception\RouteNotRegisteredException;
 use Gemvc\Mesh\Contracts\Payload\ApplicationPayload;
 use Gemvc\Mesh\Contracts\Transport\HeaderMap;
 use Gemvc\Mesh\Http\Inbound\ReceivedHttpRequest;
+use Gemvc\Mesh\Http\Tests\Support\FileReplayGuard;
 
 /**
  * Child PHP built-in server for one mesh node.
@@ -32,17 +33,41 @@ final class TwoNodeHttpProcess
 
     public static function start(string $node, string $fixturePath, int $port, string $logPath): self
     {
-        $router = __DIR__ . '/node-server.php';
-        $command = [
-            PHP_BINARY,
-            '-S',
-            '127.0.0.1:' . $port,
-            $router,
-        ];
-        $env = [
-            'GEMVC_MESH_FIXTURE' => $fixturePath,
-            'GEMVC_MESH_NODE' => $node,
-        ];
+        return self::startRouter(
+            __DIR__ . '/node-server.php',
+            $port,
+            $logPath,
+            [
+                'GEMVC_MESH_FIXTURE' => $fixturePath,
+                'GEMVC_MESH_NODE' => $node,
+            ],
+        );
+    }
+
+    /**
+     * @param array<string, string> $extraEnv
+     */
+    public static function startRouter(string $router, int $port, string $logPath, array $extraEnv = []): self
+    {
+        return self::startCommand(
+            [
+                PHP_BINARY,
+                '-S',
+                '127.0.0.1:' . $port,
+                $router,
+            ],
+            $logPath,
+            $extraEnv,
+        );
+    }
+
+    /**
+     * @param list<string> $command
+     * @param array<string, string> $extraEnv
+     */
+    public static function startCommand(array $command, string $logPath, array $extraEnv = []): self
+    {
+        $env = $extraEnv;
         foreach (['PATH', 'HOME', 'TMPDIR', 'TEMP', 'TMP', 'SYSTEMROOT'] as $name) {
             $value = getenv($name);
             if (is_string($value) && $value !== '') {
@@ -62,7 +87,7 @@ final class TwoNodeHttpProcess
             $env,
         );
         if (!is_resource($handle)) {
-            throw new \RuntimeException('Could not start the mesh HTTP process for ' . $node . '.');
+            throw new \RuntimeException('Could not start the HTTP process.');
         }
         if (isset($pipes[0]) && is_resource($pipes[0])) {
             fclose($pipes[0]);
@@ -71,7 +96,7 @@ final class TwoNodeHttpProcess
         $pid = $status['pid'];
         if ($pid < 1) {
             proc_terminate($handle);
-            throw new \RuntimeException('Mesh HTTP process pid is missing for ' . $node . '.');
+            throw new \RuntimeException('HTTP process pid is missing.');
         }
 
         return new self($pid, $handle, $logPath);
@@ -186,7 +211,11 @@ final class TwoNodeHttpProcess
         }
         try {
             $fixture = TwoNodeHttpFixture::read($fixturePath);
-            $inbound = TwoNodeHttpFixture::inbound($fixture, $node);
+            $inbound = TwoNodeHttpFixture::inbound(
+                $fixture,
+                $node,
+                new FileReplayGuard($fixturePath . '.replay-' . $node),
+            );
             $responder = TwoNodeHttpFixture::responder($fixture, $node);
             $body = file_get_contents('php://input');
             if (!is_string($body)) {

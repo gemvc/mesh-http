@@ -1,0 +1,118 @@
+{
+    "hardware": "Darwin MacBook-Air-von-Ali.fritz.box 25.6.0 Darwin Kernel Version 25.6.0: Fri Jul 31 19:16:20 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T8142 arm64",
+    "os": "Darwin",
+    "php": "8.5.6",
+    "openssl": "OpenSSL 3.6.2 7 Apr 2026",
+    "runtime": "php-cli + PHP built-in server + CurlHttpTransport",
+    "concurrency": 1,
+    "methodology": "Sequential loopback HTTP. A is raw POST /echo without mesh headers. B is HttpSynchronousInvoker to ledger POST /echo with RS256 request and response authentication, returning the same application bytes. Warmup 2 requests per size, then N samples. Latency is wall microseconds of the full round trip. CPU is ru_utime+ru_stime delta. Memory is PHP memory_get_peak_usage(true) in the client process. HMAC and Ed25519 were not implemented.",
+    "sizes": {
+        "empty": {
+            "bytes": 0,
+            "samples": 20,
+            "A_direct_http": {
+                "rps": 3552.5808611811262,
+                "median_us": 253.875,
+                "p95_us": 475.583,
+                "p99_us": 478,
+                "cpu_median_us": 107
+            },
+            "B_mesh_http": {
+                "rps": 365.0362311235658,
+                "median_us": 2382.5,
+                "p95_us": 5270.5,
+                "p99_us": 5936.542,
+                "cpu_median_us": 873
+            },
+            "client_peak_memory_bytes": 4194304,
+            "client_peak_memory_delta_bytes": 0
+        },
+        "1KiB": {
+            "bytes": 1024,
+            "samples": 20,
+            "A_direct_http": {
+                "rps": 3977.4937493685734,
+                "median_us": 250.583,
+                "p95_us": 270.25,
+                "p99_us": 284.167,
+                "cpu_median_us": 105
+            },
+            "B_mesh_http": {
+                "rps": 433.3674660772407,
+                "median_us": 2300.5,
+                "p95_us": 2370.375,
+                "p99_us": 2388.5,
+                "cpu_median_us": 853
+            },
+            "client_peak_memory_bytes": 4194304,
+            "client_peak_memory_delta_bytes": 0
+        },
+        "10KiB": {
+            "bytes": 10240,
+            "samples": 20,
+            "A_direct_http": {
+                "rps": 4160.130062306267,
+                "median_us": 247.583,
+                "p95_us": 256.292,
+                "p99_us": 258.625,
+                "cpu_median_us": 98
+            },
+            "B_mesh_http": {
+                "rps": 420.2464308260507,
+                "median_us": 2379.041,
+                "p95_us": 2419.458,
+                "p99_us": 2491.166,
+                "cpu_median_us": 892
+            },
+            "client_peak_memory_bytes": 4194304,
+            "client_peak_memory_delta_bytes": 0
+        },
+        "100KiB": {
+            "bytes": 102400,
+            "samples": 10,
+            "A_direct_http": {
+                "rps": 2440.760902329779,
+                "median_us": 409.542,
+                "p95_us": 454.25,
+                "p99_us": 454.25,
+                "cpu_median_us": 141
+            },
+            "B_mesh_http": {
+                "rps": 290.631505059662,
+                "median_us": 3429.5,
+                "p95_us": 3544.583,
+                "p99_us": 3544.583,
+                "cpu_median_us": 1380
+            },
+            "client_peak_memory_bytes": 4194304,
+            "client_peak_memory_delta_bytes": 0
+        },
+        "1MiB": {
+            "bytes": 1048576,
+            "samples": 5,
+            "A_direct_http": {
+                "rps": 592.671685726593,
+                "median_us": 1687.333,
+                "p95_us": 1736.375,
+                "p99_us": 1736.375,
+                "cpu_median_us": 610
+            },
+            "B_mesh_http": {
+                "rps": 71.41972966603878,
+                "median_us": 13981.042,
+                "p95_us": 14635.333,
+                "p99_us": 14635.333,
+                "cpu_median_us": 6589
+            },
+            "client_peak_memory_bytes": 6291456,
+            "client_peak_memory_delta_bytes": 0
+        }
+    },
+    "component_overhead_us": {
+        "payload_sha256_1KiB_median": 3.792,
+        "workload_rs256_sign_median": 659.875,
+        "workload_rs256_verify_median": 38.542,
+        "membership_assess_median": 106.375,
+        "replay_accept_median": 0.792
+    }
+}
