@@ -40,6 +40,10 @@ Unauthenticated proxy errors are `TransportException`, not `InvocationResponse`.
 
 Both schemes are supported. Plain HTTP is allowed only when the local transport policy sets `allowPlainHttp` for that instance. Plain HTTP has no confidentiality and no TLS server authentication. A private IP, Docker DNS name, or localhost is not identity.
 
+## Verification
+
+Loopback unit tests are not the Phase 3 acceptance test. `tests/Integration/TwoNodeSocketHttpTest.php` starts two PHP built-in HTTP processes on ephemeral loopback ports, enrolls independent authority and member keys, and uses production `CurlHttpTransport` over real sockets. Node A invokes Node B; Node B independently invokes Node A. Application `422` bytes stay inside an authenticated response. Temporary PEMs are wiped after the test. This package is not published as `0.1.0` until that test is green.
+
 ## Limits
 
 - Request payload 1 MiB, response payload 5 MiB (contracts).

@@ -13,3 +13,5 @@ Nodes authenticate with RS256 workload proofs from mesh-identity. HMAC Fast Inte
 Plain HTTP is allowed only on an explicitly authorized private destination. Authentication is still mandatory. A request proof does not authenticate the response.
 
 There is no production claim for streaming, registry, or distributed replay.
+
+Do not publish `0.1.0` until `tests/Integration/TwoNodeSocketHttpTest.php` passes on real sockets with `CurlHttpTransport`.

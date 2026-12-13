@@ -56,7 +56,6 @@ final class CurlHttpTransport implements HttpRoundTrip
         $error = curl_error($handle);
         $status = (int) curl_getinfo($handle, CURLINFO_HTTP_CODE);
         $headerSize = (int) curl_getinfo($handle, CURLINFO_HEADER_SIZE);
-        curl_close($handle);
         if ($raw === false) {
             throw new TransportException('HTTP transport failed: ' . $error, $errno);
         }

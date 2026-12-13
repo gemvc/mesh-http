@@ -152,6 +152,14 @@ final class HttpSynchronousInvoker implements SynchronousInvoker
                 || $name === strtolower(MeshHttpHeaders::RESPONSE_DOCUMENT)
                 || $name === strtolower(MeshHttpHeaders::RESPONSE_SIGNATURE)
                 || $name === strtolower(MeshHttpHeaders::SCHEMA_REF)
+                || $name === 'connection'
+                || $name === 'keep-alive'
+                || $name === 'transfer-encoding'
+                || $name === 'te'
+                || $name === 'trailer'
+                || $name === 'upgrade'
+                || $name === 'proxy-authorization'
+                || $name === 'proxy-authenticate'
             ) {
                 continue;
             }
