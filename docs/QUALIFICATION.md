@@ -1,12 +1,12 @@
 # Mesh HTTP Phase 3 qualification
 
-Do not publish `0.1.0` from this note. Remote git, tags, and Packagist are out of scope.
+Technical Preview `0.1.0` is documented in [RELEASE-0.1.0.md](RELEASE-0.1.0.md). Production `src/` matches `58839b564fb4a1d7bacaf4a009603e0f8ec6416b`.
 
 ## Commits
 
 - Implementation: `1c06c89`
 - Socket qualification: `6ad2c0c`
-- This qualification commit is recorded in `docs/validation/commits.txt` after it is created.
+- Security, TLS, limits, and measured performance: `58839b5`
 
 ## Destination security
 
@@ -34,7 +34,11 @@ Responses abort in `CURLOPT_WRITEFUNCTION` at 5 MiB. Invocation requests above 1
 
 ## PHP 8.2
 
-This machine has PHP `8.5.6` only (`php8.2` not installed). PHP 8.2 was not executed locally. Remote CI is pending repository approval.
+Local developer PHP on the qualification host was `8.5.6`. GitHub Actions run `49132042566` on commit `58839b5` passed `composer validate --strict`, PHPUnit, and PHPStan level 9 on PHP 8.2 and PHP 8.5.
+
+## Real GEMVC Docker lab
+
+Two Apache GEMVC applications (sales, inventory) invoked each other over mesh-http on Docker network `gemvc-mesh-lab`. See lab commit `0b09816` and `docs/RELEASE-0.1.0.md`.
 
 ## Fast Internal Trust
 
