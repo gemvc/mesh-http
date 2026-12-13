@@ -1,0 +1,50 @@
+{
+    "name": "gemvc/mesh-http",
+    "description": "Authenticated synchronous HTTP transport for GEMVC Mesh.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["gemvc", "mesh", "http", "transport"],
+    "authors": [
+        {
+            "name": "Ali Khorsandfard",
+            "homepage": "https://www.gemvc.de"
+        }
+    ],
+    "require": {
+        "php": ">=8.2",
+        "ext-curl": "*",
+        "ext-openssl": "*",
+        "gemvc/mesh-contracts": "^0.4",
+        "gemvc/mesh-identity": "^0.1.2"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^10.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "Gemvc\\Mesh\\Http\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Gemvc\\Mesh\\Http\\Tests\\": "tests/"
+        }
+    },
+    "archive": {
+        "exclude": [
+            "/tests",
+            "/.github",
+            "/.phpunit.cache",
+            "/.phpunit.result.cache",
+            "/phpunit.xml",
+            "/phpstan.neon"
+        ]
+    },
+    "scripts": {
+        "phpstan": "phpstan analyse --no-progress",
+        "test": "phpunit --no-coverage"
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
