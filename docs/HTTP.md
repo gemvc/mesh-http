@@ -62,7 +62,7 @@ This check is not authentication of the TCP or TLS peer. **Response authenticati
 
 ## Verification
 
-Loopback unit tests are not the Phase 3 acceptance test. `tests/Integration/TwoNodeSocketHttpTest.php` starts two PHP built-in HTTP processes on ephemeral loopback ports, enrolls independent authority and member keys, and uses production `CurlHttpTransport` over real sockets. Node A invokes Node B; Node B independently invokes Node A. Application `422` bytes stay inside an authenticated response. Temporary PEMs are wiped after the test. This package is not published as `0.1.0` until that test is green.
+Loopback unit tests are not the acceptance test. `tests/Integration/TwoNodeSocketHttpTest.php` starts two PHP built-in HTTP processes on ephemeral loopback ports, enrolls independent authority and member keys, and uses production `CurlHttpTransport` over real sockets. Node A invokes Node B; Node B independently invokes Node A. Application `422` bytes stay inside an authenticated response. Temporary PEMs are wiped after the test. `tests/Unit/InvokerBoundaryTest.php` proves destination membership and policy failures do not call the HTTP transport.
 
 ## Limits
 

@@ -2,7 +2,7 @@
 
 Technical Preview `0.1.0` is documented in [RELEASE-0.1.0.md](RELEASE-0.1.0.md). Production `src/` at that tag matches `58839b564fb4a1d7bacaf4a009603e0f8ec6416b`.
 
-`0.2.0` is an unreleased candidate: `HttpSynchronousInvoker` takes `ServiceResolver` plus required `DestinationTrust`. Local `DestinationPolicyLookup` is optional when the resolver is `StaticServiceResolver`. Expected destination membership is assessed before request bytes are sent. That constructor change is not a patch on `0.1.0`.
+`0.2.0` approved `src/` is `0f1261a9ab489b287daa1c04600d153f85bf7f88`. `HttpSynchronousInvoker` takes `ServiceResolver` plus required `DestinationTrust`. Local `DestinationPolicyLookup` is optional when the resolver is `StaticServiceResolver`. Expected destination membership is assessed before request bytes are sent. That constructor change is not a patch on `0.1.0`. Migration: [MIGRATION-0.2.0.md](MIGRATION-0.2.0.md).
 
 ## Commits
 
