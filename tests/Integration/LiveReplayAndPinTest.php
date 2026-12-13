@@ -145,6 +145,7 @@ final class LiveReplayAndPinTest extends TestCase
             new TransportPolicy($instance->serviceId, $instance->instanceId, $url, true, null, $pins),
         ));
         $network = new NetworkId($fixture['network_id']);
+        $revocations = new AbsentRevocation();
 
         return new HttpSynchronousInvoker(
             new StaticServiceResolver($catalog, new FirstReadyInstanceSelector(), $network),
@@ -152,10 +153,12 @@ final class LiveReplayAndPinTest extends TestCase
             TwoNodeHttpFixture::localWorkload($fixture, TwoNodeHttpFixture::LEDGER),
             $clock,
             new WorkloadPermissionEvaluator(),
-            new HttpResponseVerifier($directory, new AbsentRevocation(), $issuer),
+            new HttpResponseVerifier($directory, $revocations, $issuer),
             [NodeCapability::Business, NodeCapability::SynchronousCommunication],
             [NodeCapability::Business, NodeCapability::SynchronousCommunication],
             $network,
+            TwoNodeHttpFixture::destinationTrust($fixture, $directory, $revocations),
+            $catalog,
         );
     }
 

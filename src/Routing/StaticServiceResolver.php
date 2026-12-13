@@ -6,7 +6,6 @@ namespace Gemvc\Mesh\Http\Routing;
 
 use Gemvc\Mesh\Contracts\Discovery\ResolvedTarget;
 use Gemvc\Mesh\Contracts\Discovery\ResolveQuery;
-use Gemvc\Mesh\Contracts\Discovery\ServiceResolver;
 use Gemvc\Mesh\Contracts\Exception\NoSuitableInstanceException;
 use Gemvc\Mesh\Contracts\Exception\RouteNotRegisteredException;
 use Gemvc\Mesh\Contracts\Health\InstanceSelector;
@@ -18,7 +17,7 @@ use Gemvc\Mesh\Contracts\Node\NodeCapability;
 use Gemvc\Mesh\Contracts\Registry\InstanceRecord;
 use Gemvc\Mesh\Contracts\Routing\LogicalRoute;
 
-final class StaticServiceResolver implements ServiceResolver
+final class StaticServiceResolver implements LogicalRouteResolver
 {
     public function __construct(
         private readonly StaticServiceCatalog $catalog,

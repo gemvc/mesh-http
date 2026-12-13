@@ -10,8 +10,10 @@ use Gemvc\Mesh\Contracts\Identity\NetworkId;
 use Gemvc\Mesh\Contracts\Identity\ServiceId;
 use Gemvc\Mesh\Contracts\Manifest\HttpMethod;
 use Gemvc\Mesh\Contracts\Support\UtcTimestamp;
+use Gemvc\Mesh\Http\Destination\DestinationPolicyLookup;
+use Gemvc\Mesh\Http\Destination\TransportPolicy;
 
-final class StaticServiceCatalog
+final class StaticServiceCatalog implements DestinationPolicyLookup
 {
     /** @var array<string, list<StaticPeer>> */
     private array $peers = [];
@@ -68,5 +70,10 @@ final class StaticServiceCatalog
         }
 
         throw new NoSuitableInstanceException('HTTP instance is not in local configuration.');
+    }
+
+    public function policyFor(ServiceId $serviceId, InstanceId $instanceId): TransportPolicy
+    {
+        return $this->peerByInstance($serviceId, $instanceId)->policy;
     }
 }

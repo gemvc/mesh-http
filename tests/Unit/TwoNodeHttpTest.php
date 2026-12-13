@@ -31,6 +31,8 @@ use Gemvc\Mesh\Http\Destination\TransportPolicy;
 use Gemvc\Mesh\Http\Identity\LocalWorkload;
 use Gemvc\Mesh\Http\Inbound\HttpInboundAuthenticator;
 use Gemvc\Mesh\Http\Inbound\HttpResponseAuthenticator;
+use Gemvc\Mesh\Http\Invoke\DestinationMembershipIndex;
+use Gemvc\Mesh\Http\Invoke\DestinationTrust;
 use Gemvc\Mesh\Http\Invoke\HttpResponseVerifier;
 use Gemvc\Mesh\Http\Invoke\HttpSynchronousInvoker;
 use Gemvc\Mesh\Http\Routing\FirstReadyInstanceSelector;
@@ -126,6 +128,9 @@ final class TwoNodeHttpTest extends TestCase
             'pay-1',
             'mesh://acme',
         );
+        $index = new DestinationMembershipIndex();
+        $index->remember($ledgerMembership->credential);
+        $index->remember($paymentMembership->credential);
         $invoker = new HttpSynchronousInvoker(
             $resolver,
             $transport,
@@ -136,6 +141,8 @@ final class TwoNodeHttpTest extends TestCase
             [NodeCapability::Business, NodeCapability::SynchronousCommunication],
             [NodeCapability::Business, NodeCapability::SynchronousCommunication],
             $network,
+            new DestinationTrust($directory, $revocations, $issuer, $index),
+            $catalog,
         );
         $response = $invoker->invoke(new InvocationRequest(
             new LogicalRoute($paymentId, 'Invoice', 'pay', HttpMethod::Post),

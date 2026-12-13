@@ -17,4 +17,9 @@ final class FixedClock implements InstantClock
     {
         return $this->instant;
     }
+
+    public function set(UtcTimestamp $instant): void
+    {
+        $this->instant = $instant;
+    }
 }

@@ -2,7 +2,9 @@
 
 Authenticated synchronous HTTP for GEMVC Mesh. PHP `>= 8.2`, `ext-curl`, `ext-openssl`, `gemvc/mesh-contracts` `^0.4`, `gemvc/mesh-identity` `^0.1.2`.
 
-**0.1.0 is a Technical Preview.** Application bytes stay opaque. JSON is not implied. This package is not `gemvc/library` and has no Laravel or Symfony dependency.
+**0.2.0 is a Technical Preview candidate.** Application bytes stay opaque. JSON is not implied. This package is not `gemvc/library` and has no Laravel or Symfony dependency.
+
+`HttpSynchronousInvoker` accepts the published `ServiceResolver` contract. Local transport policy is a separate lookup. Destination membership is assessed before request bytes are sent. Constructor argument `DestinationTrust` is required; optional `DestinationPolicyLookup` falls back to `StaticServiceResolver::catalog()` when the resolver is static. That is a breaking constructor change from 0.1.0.
 
 | Document | Contents |
 |---|---|
@@ -19,5 +21,7 @@ Plain HTTP is allowed only on an explicitly authorized private destination. Auth
 There is no production claim for streaming, registry, or distributed replay.
 
 ```bash
-composer require gemvc/mesh-http:0.1.0
+composer require gemvc/mesh-http:0.2.0
 ```
+
+Do not install 0.2.0 from Packagist until the owner tags it. Local corrections are unreleased.

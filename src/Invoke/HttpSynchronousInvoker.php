@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Gemvc\Mesh\Http\Invoke;
 
+use Gemvc\Mesh\Contracts\Discovery\ResolvedTarget;
 use Gemvc\Mesh\Contracts\Discovery\ResolveQuery;
+use Gemvc\Mesh\Contracts\Discovery\ServiceResolver;
 use Gemvc\Mesh\Contracts\Exception\AuthenticationFailed;
 use Gemvc\Mesh\Contracts\Exception\AuthorizationDenied;
 use Gemvc\Mesh\Contracts\Exception\InvalidContractException;
+use Gemvc\Mesh\Contracts\Exception\RouteNotRegisteredException;
+use Gemvc\Mesh\Contracts\Exception\TransportException;
 use Gemvc\Mesh\Contracts\Identity\NetworkId;
 use Gemvc\Mesh\Contracts\Manifest\TransportKind;
 use Gemvc\Mesh\Contracts\Node\CapabilitySet;
@@ -20,9 +24,12 @@ use Gemvc\Mesh\Contracts\Transport\InvocationResponse;
 use Gemvc\Mesh\Contracts\Transport\SynchronousInvoker;
 use Gemvc\Mesh\Http\Binding\HttpRequestBinding;
 use Gemvc\Mesh\Http\Destination\DestinationGuard;
+use Gemvc\Mesh\Http\Destination\DestinationPolicyLookup;
+use Gemvc\Mesh\Http\Destination\TransportPolicy;
 use Gemvc\Mesh\Http\Headers\MeshHttpHeaders;
 use Gemvc\Mesh\Http\Identity\LocalWorkload;
 use Gemvc\Mesh\Http\Payload\ContentMetadata;
+use Gemvc\Mesh\Http\Routing\LogicalRouteResolver;
 use Gemvc\Mesh\Http\Routing\StaticServiceResolver;
 use Gemvc\Mesh\Http\Transport\HttpRoundTrip;
 use Gemvc\Mesh\Http\Transport\OutboundHttpRequest;
@@ -36,7 +43,7 @@ final class HttpSynchronousInvoker implements SynchronousInvoker
      * @param list<NodeCapability> $enabled
      */
     public function __construct(
-        private readonly StaticServiceResolver $resolver,
+        private readonly ServiceResolver $resolver,
         private readonly HttpRoundTrip $transport,
         private readonly LocalWorkload $local,
         private readonly InstantClock $clock,
@@ -45,6 +52,8 @@ final class HttpSynchronousInvoker implements SynchronousInvoker
         private readonly array $installed,
         private readonly array $enabled,
         private readonly NetworkId $networkId,
+        private readonly DestinationTrust $destinations,
+        private readonly ?DestinationPolicyLookup $policies = null,
     ) {
     }
 
@@ -59,21 +68,17 @@ final class HttpSynchronousInvoker implements SynchronousInvoker
         if (!$effective->allows(NodeCapability::SynchronousCommunication)) {
             throw new AuthorizationDenied('synchronous_communication is not an effective capability.');
         }
-        $target = $this->resolver->resolveRoute(
-            new ResolveQuery(
-                $request->route->serviceId,
-                $this->local->contractVersion,
-                TransportKind::Http,
-                NodeCapability::SynchronousCommunication,
-                $now,
-            ),
-            $request->route,
+        $query = new ResolveQuery(
+            $request->route->serviceId,
+            $this->local->contractVersion,
+            TransportKind::Http,
+            NodeCapability::SynchronousCommunication,
+            $now,
         );
-        $peer = $this->resolver->catalog()->peerByInstance(
-            $target->instance->serviceId,
-            $target->instance->instanceId,
-        );
-        DestinationGuard::assertAllowed($target->instance, $peer->policy);
+        $target = $this->resolveTarget($query, $request);
+        $policy = $this->policyFor($target);
+        DestinationGuard::assertAllowed($target->instance, $policy);
+        $this->destinations->assertSendable($this->networkId, $target->instance, $now);
         $decision = $this->permissions->evaluate(
             $this->localContext(),
             $target->endpoint->operation->policy,
@@ -114,9 +119,9 @@ final class HttpSynchronousInvoker implements SynchronousInvoker
             $request->payload->bytes,
             $request->deadlineSeconds,
             $https,
-            $peer->policy->tlsCaFile,
-            $peer->policy->allowedPeerAddresses,
-            DestinationGuard::resolvePins($target->instance, $peer->policy),
+            $policy->tlsCaFile,
+            $policy->allowedPeerAddresses,
+            DestinationGuard::resolvePins($target->instance, $policy),
         ));
         try {
             $payload = ContentMetadata::payloadFrom($raw->headers, $raw->body);
@@ -191,6 +196,34 @@ final class HttpSynchronousInvoker implements SynchronousInvoker
         $headers[] = [MeshHttpHeaders::WORKLOAD_TOKEN, $proof];
 
         return ContentMetadata::requestHeaders($request->payload, $headers);
+    }
+
+    private function resolveTarget(ResolveQuery $query, InvocationRequest $request): ResolvedTarget
+    {
+        if ($this->resolver instanceof LogicalRouteResolver) {
+            return $this->resolver->resolveRoute($query, $request->route);
+        }
+        $target = $this->resolver->resolve($query, $request->route->apiService, $request->route->apiMethod);
+        if ($target->endpoint->httpMethod !== $request->route->httpMethod) {
+            throw new RouteNotRegisteredException('Resolved HTTP method does not match the logical route.');
+        }
+
+        return $target;
+    }
+
+    private function policyFor(ResolvedTarget $target): TransportPolicy
+    {
+        if ($this->policies instanceof DestinationPolicyLookup) {
+            return $this->policies->policyFor($target->instance->serviceId, $target->instance->instanceId);
+        }
+        if ($this->resolver instanceof StaticServiceResolver) {
+            return $this->resolver->catalog()->policyFor(
+                $target->instance->serviceId,
+                $target->instance->instanceId,
+            );
+        }
+
+        throw new TransportException('Destination transport policy is not configured.');
     }
 
     private function localContext(): \Gemvc\Mesh\Contracts\Security\VerifiedWorkloadContext

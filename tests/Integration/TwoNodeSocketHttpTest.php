@@ -139,16 +139,20 @@ final class TwoNodeSocketHttpTest extends TestCase
         ));
         $network = new NetworkId($fixture['network_id']);
 
+        $revocations = new AbsentRevocation();
+
         return new HttpSynchronousInvoker(
             new StaticServiceResolver($catalog, new FirstReadyInstanceSelector(), $network),
             new CurlHttpTransport(),
             TwoNodeHttpFixture::localWorkload($fixture, $caller),
             $clock,
             new WorkloadPermissionEvaluator(),
-            new HttpResponseVerifier($directory, new AbsentRevocation(), $issuer),
+            new HttpResponseVerifier($directory, $revocations, $issuer),
             [NodeCapability::Business, NodeCapability::SynchronousCommunication],
             [NodeCapability::Business, NodeCapability::SynchronousCommunication],
             $network,
+            TwoNodeHttpFixture::destinationTrust($fixture, $directory, $revocations),
+            $catalog,
         );
     }
 

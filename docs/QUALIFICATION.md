@@ -1,6 +1,8 @@
-# Mesh HTTP Phase 3 qualification
+# Mesh HTTP qualification
 
-Technical Preview `0.1.0` is documented in [RELEASE-0.1.0.md](RELEASE-0.1.0.md). Production `src/` matches `58839b564fb4a1d7bacaf4a009603e0f8ec6416b`.
+Technical Preview `0.1.0` is documented in [RELEASE-0.1.0.md](RELEASE-0.1.0.md). Production `src/` at that tag matches `58839b564fb4a1d7bacaf4a009603e0f8ec6416b`.
+
+`0.2.0` is an unreleased candidate: `HttpSynchronousInvoker` takes `ServiceResolver` plus required `DestinationTrust`. Local `DestinationPolicyLookup` is optional when the resolver is `StaticServiceResolver`. Expected destination membership is assessed before request bytes are sent. That constructor change is not a patch on `0.1.0`.
 
 ## Commits
 
@@ -10,7 +12,7 @@ Technical Preview `0.1.0` is documented in [RELEASE-0.1.0.md](RELEASE-0.1.0.md).
 
 ## Destination security
 
-Destinations still come only from local `StaticPeer` records. Addresses are not credentials.
+Destinations still come only from local transport policy for the selected instance. Discovered metadata cannot disable TLS verification. Addresses are not credentials.
 
 Optional `TransportPolicy::$allowedPeerAddresses` pins the connected IP via `CURLOPT_RESOLVE` and checks `CURLINFO_PRIMARY_IP`. Empty pins keep Docker service names and private hostnames valid. When pins are set, DNS answers cannot select an address outside the list.
 
@@ -34,7 +36,7 @@ Responses abort in `CURLOPT_WRITEFUNCTION` at 5 MiB. Invocation requests above 1
 
 ## PHP 8.2
 
-Local developer PHP on the qualification host was `8.5.6`. GitHub Actions run `49132042566` on commit `58839b5` passed `composer validate --strict`, PHPUnit, and PHPStan level 9 on PHP 8.2 and PHP 8.5.
+Local developer PHP on the qualification host was `8.5.6`. GitHub Actions for published `0.1.0` used PHP 8.2 and PHP 8.5. Local `0.2.0` candidate work is PHP 8.5.6 until remote CI runs. PHP 8.2 was not installed on this host for the candidate. CI matrix files were not changed.
 
 ## Real GEMVC Docker lab
 

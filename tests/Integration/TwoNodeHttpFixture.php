@@ -26,6 +26,8 @@ use Gemvc\Mesh\Http\Authorization\WorkloadPermissionEvaluator;
 use Gemvc\Mesh\Http\Identity\LocalWorkload;
 use Gemvc\Mesh\Http\Inbound\HttpInboundAuthenticator;
 use Gemvc\Mesh\Http\Inbound\HttpResponseAuthenticator;
+use Gemvc\Mesh\Http\Invoke\DestinationMembershipIndex;
+use Gemvc\Mesh\Http\Invoke\DestinationTrust;
 use Gemvc\Mesh\Http\Tests\Support\AbsentRevocation;
 use Gemvc\Mesh\Http\Tests\Support\EphemeralRsaMaterial;
 use Gemvc\Mesh\Http\Tests\Support\GrantAuthorizer;
@@ -188,9 +190,25 @@ final class TwoNodeHttpFixture
     /**
      * @param FixtureArray $fixture
      */
-    public static function definition(array $fixture, string $node): ServiceDefinition
+    public static function destinationTrust(
+        array $fixture,
+        InMemoryMembershipDirectory $directory,
+        NetworkRevocationSource $revocations,
+    ): DestinationTrust {
+        $index = new DestinationMembershipIndex();
+        foreach ([self::LEDGER, self::PAYMENT] as $name) {
+            $index->remember(CanonicalMembership::decode($fixture['nodes'][$name]['membership_json']));
+        }
+
+        return new DestinationTrust($directory, $revocations, self::issuer($fixture), $index);
+    }
+
+    /**
+     * @param FixtureArray $fixture
+     */
+    public static function definition(array $fixture, string $node, ?InstantClock $clock = null): ServiceDefinition
     {
-        $clock = new SystemClock();
+        $clock ??= new SystemClock();
         $now = $clock->now();
         $later = self::shift($now, 86400);
         $issuer = self::issuer($fixture);
@@ -268,7 +286,8 @@ final class TwoNodeHttpFixture
     ): HttpInboundAuthenticator {
         $issuer = self::issuer($fixture);
         $directory = self::directory($fixture);
-        $definition = self::definition($fixture, $node);
+        $clock ??= new SystemClock();
+        $definition = self::definition($fixture, $node, $clock);
         $network = new NetworkId($fixture['network_id']);
 
         return new HttpInboundAuthenticator(
@@ -283,7 +302,7 @@ final class TwoNodeHttpFixture
             $network,
             new ServiceId($node),
             $audience ?? ('mesh://' . $fixture['network_id'] . '/' . $node),
-            $clock ?? new SystemClock(),
+            $clock,
         );
     }
 

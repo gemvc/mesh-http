@@ -38,11 +38,27 @@ Unauthenticated proxy errors are `TransportException`, not `InvocationResponse`.
 
 ## HTTP and HTTPS
 
-Both schemes are supported. Plain HTTP is allowed only when the local transport policy sets `allowPlainHttp` for that instance. Plain HTTP has no confidentiality and no TLS server authentication. A private IP, Docker DNS name, or localhost is not identity.
+Both schemes are supported. Plain HTTP is allowed only when the local transport policy sets `allowPlainHttp` for that instance. **Plain HTTP still provides no confidentiality.** A private IP, Docker DNS name, or localhost is not identity.
 
-`TransportPolicy::$allowedPeerAddresses`, when non-empty, pins `CURLOPT_RESOLVE` and rejects a connected `CURLINFO_PRIMARY_IP` outside that list. The pin is a routing constraint, not an authentication credential. Docker DNS names remain valid when the list is empty.
+`TransportPolicy::$allowedPeerAddresses`, when non-empty, pins `CURLOPT_RESOLVE` and rejects a connected `CURLINFO_PRIMARY_IP` outside that list. **IP pinning constrains routing but does not establish cryptographic endpoint identity.** Docker DNS names remain valid when the list is empty.
 
-Redirects are rejected (`CURLOPT_FOLLOWLOCATION` false; 3xx is `TransportException`). `HTTP(S)_PROXY` is ignored. HTTPS always verifies the peer certificate and hostname. An isolated CA file may be set as `tlsCaFile`.
+Redirects are rejected (`CURLOPT_FOLLOWLOCATION` false; 3xx is `TransportException`). `HTTP(S)_PROXY` is ignored. **HTTPS certificate and hostname verification remain necessary when transport confidentiality or server authentication is required.** An isolated CA file may be set as `tlsCaFile`. Discovered Registry metadata cannot disable TLS verification or override local destination restrictions.
+
+## Outbound destination membership
+
+`HttpSynchronousInvoker` resolves through the published `ServiceResolver` contract. Local `DestinationPolicyLookup` is separate from discovery. `StaticServiceCatalog` remains the static policy source.
+
+Before application payload bytes are transmitted, `DestinationTrust` assesses the expected destination with mesh-identity `MembershipAssessor` and locally available membership and revocation observations:
+
+- expected network, service identity, and instance identity
+- valid destination membership (not expired)
+- revocation status and required observation freshness
+- authorized `synchronous_communication`
+- trusted local destination routing policy
+
+Missing, expired, revoked, stale, or insufficiently fresh trust information fails closed **before** `HttpRoundTrip::execute`. A still-valid Registry cache does not authorize send.
+
+This check is not authentication of the TCP or TLS peer. **Response authentication does not retroactively protect transmitted request bytes.** `HttpResponseVerifier` remains an independent check of the responder after receive.
 
 ## Verification
 

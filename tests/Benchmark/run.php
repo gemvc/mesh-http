@@ -88,16 +88,19 @@ $catalog->add(new StaticPeer(
     new TransportPolicy($instance->serviceId, $instance->instanceId, $instance->baseUrl, true),
 ));
 $network = new NetworkId($fixture['network_id']);
+$revocations = new AbsentRevocation();
 $invoker = new HttpSynchronousInvoker(
     new StaticServiceResolver($catalog, new FirstReadyInstanceSelector(), $network),
     new CurlHttpTransport(),
     TwoNodeHttpFixture::localWorkload($fixture, TwoNodeHttpFixture::PAYMENT),
     $clock,
     new WorkloadPermissionEvaluator(),
-    new HttpResponseVerifier($directory, new AbsentRevocation(), $issuer),
+    new HttpResponseVerifier($directory, $revocations, $issuer),
     [NodeCapability::Business, NodeCapability::SynchronousCommunication],
     [NodeCapability::Business, NodeCapability::SynchronousCommunication],
     $network,
+    TwoNodeHttpFixture::destinationTrust($fixture, $directory, $revocations),
+    $catalog,
 );
 $transport = new CurlHttpTransport();
 $local = TwoNodeHttpFixture::localWorkload($fixture, TwoNodeHttpFixture::LEDGER);
