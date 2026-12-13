@@ -47,6 +47,22 @@ CR/LF, empty values, duplicates, and partial delegation sets are rejected. `X-Us
 
 Workload replay and statement replay are independent process-local maps. A captured statement attached to a new workload proof is rejected. Failed verification after workload accept consumes the workload nonce; retries need fresh artifacts. This is not exactly-once business execution.
 
+## Measured sizes (lab, not production throughput)
+
+Real Docker HTTPS GEMVC lab (sales → inventory, 2026-12-13): workload-only round-trip about 39 ms; delegated user-only similar order (see lab `reports/delegation-https.json`). Loopback unit timing: workload-only ~1.5 ms, delegated ~2.3 ms (8 rounds, hrtime).
+
+Complete request security header size including detached grant signature and HTTP header framing (name + `: ` + CRLF), one captured delegated call:
+
+| Header | Value bytes |
+|---|---|
+| `X-Gemvc-Workload-Token` | 890 |
+| `X-Gemvc-Delegator-Grant` | 1243 |
+| `X-Gemvc-Delegator-Grant-Signature` | 462 |
+| `X-Gemvc-User-Delegation` | 1124 |
+| **Four headers, values + framing** | **3836** |
+
+These are not production throughput claims.
+
 ## HTTPS
 
 Profile D requires HTTPS by default. `TransportPolicy::$allowPlainHttp` does not authorize Profile D. Inbound HTTPS is the TLS connection or an explicit `InboundTransportContext` trusted-proxy boundary (`trustedProxy` + `proxyTlsTerminated`). `X-Forwarded-Proto` is not read; it is rejected unless that trusted-proxy flag is set.
