@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Gemvc\Mesh\Http\Inbound;
 
+use Gemvc\Mesh\Contracts\Delegation\DelegationBinding;
+use Gemvc\Mesh\Contracts\Delegation\DelegationVerificationContext;
+use Gemvc\Mesh\Contracts\Delegation\UserDelegationStatement;
+use Gemvc\Mesh\Contracts\Delegation\VerifiedUserDelegation;
 use Gemvc\Mesh\Contracts\Exception\AuthenticationFailed;
 use Gemvc\Mesh\Contracts\Exception\AuthorizationDenied;
 use Gemvc\Mesh\Contracts\Exception\InvalidContractException;
@@ -13,12 +17,16 @@ use Gemvc\Mesh\Contracts\Identity\ServiceId;
 use Gemvc\Mesh\Contracts\Manifest\HttpMethod;
 use Gemvc\Mesh\Contracts\Manifest\ServiceDefinition;
 use Gemvc\Mesh\Contracts\Security\AuthorizationDecision;
+use Gemvc\Mesh\Contracts\Security\AuthorizationPolicy;
+use Gemvc\Mesh\Contracts\Security\AuthRequirement;
 use Gemvc\Mesh\Contracts\Security\PermissionEvaluator;
 use Gemvc\Mesh\Contracts\Security\UnverifiedMaterial;
+use Gemvc\Mesh\Contracts\Security\VerifiedWorkloadContext;
 use Gemvc\Mesh\Contracts\Security\WorkloadAuthenticationContext;
 use Gemvc\Mesh\Contracts\Security\WorkloadAuthenticator;
 use Gemvc\Mesh\Http\Binding\HttpRequestBinding;
-use Gemvc\Mesh\Http\Headers\MeshHttpHeaders;
+use Gemvc\Mesh\Http\Delegation\InboundDelegationSupport;
+use Gemvc\Mesh\Http\Headers\MeshSecurityHeaders;
 use Gemvc\Mesh\Http\Payload\ContentMetadata;
 use Gemvc\Mesh\Identity\Clock\InstantClock;
 use Gemvc\Mesh\Identity\Crypto\Base64Url;
@@ -34,6 +42,7 @@ final class HttpInboundAuthenticator
         private readonly ServiceId $localService,
         private readonly string $audience,
         private readonly InstantClock $clock,
+        private readonly ?InboundDelegationSupport $delegation = null,
     ) {
     }
 
@@ -53,62 +62,145 @@ final class HttpInboundAuthenticator
         if ($endpoint === null) {
             throw new RouteNotRegisteredException('HTTP endpoint is not published.');
         }
-        $tokens = $this->headerValues($request->headers, MeshHttpHeaders::WORKLOAD_TOKEN);
-        if (count($tokens) !== 1) {
-            throw new AuthenticationFailed('Workload proof is missing or ambiguous.');
-        }
+        MeshSecurityHeaders::rejectSpoofedUserHeaders($request->headers);
+        $this->rejectUntrustedForwardedProto($request);
+        $token = MeshSecurityHeaders::workloadToken($request->headers);
+        $delegated = MeshSecurityHeaders::isDelegated($request->headers);
         try {
             $payload = ContentMetadata::payloadFrom($request->headers, $request->body);
         } catch (InvalidContractException $exception) {
             throw new AuthenticationFailed('Application payload metadata is invalid.', 0, $exception);
         }
-        $binding = HttpRequestBinding::digest(
+        $fields = HttpRequestBinding::fields(
             $method->value,
             $this->localService->value,
             $request->path,
             $request->query,
             $payload,
         );
-        $workload = $this->authenticator->authenticate(
-            new UnverifiedMaterial(WorkloadProof::SCHEME, $tokens[0]),
-            new WorkloadAuthenticationContext(
-                $this->networkId,
-                $this->audience,
-                $this->localService,
-                $this->clock->now(),
-                $binding,
-            ),
+        $profileW = HttpRequestBinding::digest(
+            $method->value,
+            $this->localService->value,
+            $request->path,
+            $request->query,
+            $payload,
         );
-        $decision = $this->permissions->evaluate($workload, $endpoint->operation->policy);
-        if ($decision !== AuthorizationDecision::Allow) {
-            throw new AuthorizationDenied('Endpoint is not authorized for this workload.');
+        $workloadBinding = $profileW;
+        $userDelegation = null;
+        if ($delegated) {
+            $this->assertDelegatedHttps($request);
+            $support = $this->delegation;
+            if (!$support instanceof InboundDelegationSupport) {
+                throw new AuthenticationFailed('User delegation is not configured.');
+            }
+            $grantDocument = MeshSecurityHeaders::decodeGrant($request->headers);
+            $statementToken = MeshSecurityHeaders::statement($request->headers);
+            $statementJson = $this->compactPayload($statementToken);
+            $workloadBinding = DelegationBinding::profileD($fields, $grantDocument->payloadJson, $statementJson);
+            $workload = $this->authenticator->authenticate(
+                new UnverifiedMaterial(WorkloadProof::SCHEME, $token),
+                new WorkloadAuthenticationContext(
+                    $this->networkId,
+                    $this->audience,
+                    $this->localService,
+                    $this->clock->now(),
+                    $workloadBinding,
+                ),
+            );
+            $userDelegation = $support->authentication->verify(
+                $grantDocument,
+                new UnverifiedMaterial(UserDelegationStatement::SCHEME, $statementToken),
+                $workload,
+                new DelegationVerificationContext(
+                    $this->networkId,
+                    $this->localService,
+                    $endpoint->operation->apiService,
+                    $endpoint->operation->apiMethod,
+                    $profileW,
+                    $this->clock->now(),
+                ),
+            );
+        } else {
+            $workload = $this->authenticator->authenticate(
+                new UnverifiedMaterial(WorkloadProof::SCHEME, $token),
+                new WorkloadAuthenticationContext(
+                    $this->networkId,
+                    $this->audience,
+                    $this->localService,
+                    $this->clock->now(),
+                    $workloadBinding,
+                ),
+            );
         }
+        $this->authorize($workload, $userDelegation, $endpoint->operation->policy);
 
         return new VerifiedInboundCall(
             $workload,
             $endpoint,
             $payload,
-            $binding,
-            $this->proofNonce($tokens[0]),
+            $workloadBinding,
+            $this->proofNonce($token),
             $this->audience,
+            $userDelegation,
         );
     }
 
-    /**
-     * @param list<array{0: string, 1: string}> $headers
-     * @return list<string>
-     */
-    private function headerValues(array $headers, string $name): array
-    {
-        $needle = strtolower($name);
-        $values = [];
-        foreach ($headers as $entry) {
-            if (strtolower($entry[0]) === $needle) {
-                $values[] = $entry[1];
+    private function authorize(
+        VerifiedWorkloadContext $workload,
+        ?VerifiedUserDelegation $delegation,
+        AuthorizationPolicy $policy,
+    ): void {
+        if ($policy->requirement === AuthRequirement::User || $policy->requirement === AuthRequirement::UserAndWorkload) {
+            if (!$delegation instanceof VerifiedUserDelegation) {
+                throw new AuthorizationDenied('Endpoint is not authorized for this workload.');
             }
+            foreach ($policy->permissions as $permission) {
+                if (!in_array($permission, $delegation->permissions, true)) {
+                    throw new AuthorizationDenied('Delegated permissions are insufficient.');
+                }
+            }
+            $subject = $delegation->delegated;
+        } else {
+            $subject = $delegation instanceof VerifiedUserDelegation ? $delegation->delegated : $workload;
         }
+        $decision = $this->permissions->evaluate($subject, $policy);
+        if ($decision !== AuthorizationDecision::Allow) {
+            throw new AuthorizationDenied('Endpoint is not authorized for this workload.');
+        }
+    }
 
-        return $values;
+    private function assertDelegatedHttps(ReceivedHttpRequest $request): void
+    {
+        $https = $request->transport instanceof InboundTransportContext && $request->transport->https();
+        $allowPlain = $this->delegation instanceof InboundDelegationSupport && $this->delegation->allowPlainHttpDelegation;
+        if (!$https && !$allowPlain) {
+            throw new AuthenticationFailed('User delegation requires HTTPS.');
+        }
+    }
+
+    private function rejectUntrustedForwardedProto(ReceivedHttpRequest $request): void
+    {
+        $forwarded = MeshSecurityHeaders::values($request->headers, 'x-forwarded-proto');
+        if ($forwarded === []) {
+            return;
+        }
+        $trusted = $request->transport instanceof InboundTransportContext && $request->transport->trustedProxy;
+        if (!$trusted) {
+            throw new AuthenticationFailed('Forwarded proxy metadata is not trusted.');
+        }
+    }
+
+    private function compactPayload(string $token): string
+    {
+        $parts = explode('.', $token);
+        if (count($parts) !== 3 || $parts[1] === '') {
+            throw new AuthenticationFailed('User delegation statement is not a compact RS256 JWS.');
+        }
+        try {
+            return Base64Url::decode($parts[1]);
+        } catch (\InvalidArgumentException $exception) {
+            throw new AuthenticationFailed('User delegation statement is not a compact RS256 JWS.', 0, $exception);
+        }
     }
 
     private function proofNonce(string $token): string

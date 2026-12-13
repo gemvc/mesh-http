@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 — candidate (unpublished)
+
+Additive Profile D user-delegation HTTP adapter. Existing 0.2.0 constructors and Profile W remain compatible. Optional last constructor arguments enable delegation. See `docs/DELEGATION.md`.
+
 ## 0.2.0 — Technical Preview
 
 Approved behavioral source: `0f1261a9ab489b287daa1c04600d153f85bf7f88`.

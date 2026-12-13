@@ -21,6 +21,7 @@ final readonly class ReceivedHttpRequest
         public array $query,
         public array $headers,
         public string $body,
+        public ?InboundTransportContext $transport = null,
     ) {
     }
 }

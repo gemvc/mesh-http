@@ -11,6 +11,7 @@ use Gemvc\Mesh\Contracts\Identity\Revision;
 use Gemvc\Mesh\Contracts\Identity\ServiceId;
 use Gemvc\Mesh\Contracts\Payload\ApplicationPayload;
 use Gemvc\Mesh\Contracts\Registry\InstanceRecord;
+use Gemvc\Mesh\Contracts\Delegation\DelegationBinding;
 use Gemvc\Mesh\Contracts\Security\CanonicalBinding;
 use Gemvc\Mesh\Contracts\Support\UtcTimestamp;
 use Gemvc\Mesh\Http\Binding\HttpRequestBinding;
@@ -27,6 +28,16 @@ final class HttpBindingAndDestinationTest extends TestCase
         CanonicalBinding::assertVersion2($binding);
         $other = HttpRequestBinding::digest('POST', 'payment', '/pay', ['a' => '1', 'b' => '2'], $payload);
         self::assertSame($binding, $other);
+        self::assertSame(
+            $binding,
+            DelegationBinding::profileW(HttpRequestBinding::fields(
+                'POST',
+                'payment',
+                '/pay',
+                ['b' => '2', 'a' => '1'],
+                $payload,
+            )),
+        );
         $tampered = HttpRequestBinding::digest(
             'POST',
             'payment',

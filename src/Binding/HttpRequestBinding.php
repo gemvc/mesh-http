@@ -19,15 +19,18 @@ final class HttpRequestBinding
     public const DOMAIN = 'http';
 
     /**
+     * Ordered CanonicalBinding fields. Length is 8 + 2×query pairs; it is not a fixed-size array.
+     *
      * @param array<string, string> $query
+     * @return list<string>
      */
-    public static function digest(
+    public static function fields(
         string $method,
         string $destination,
         string $path,
         array $query,
         ApplicationPayload $payload,
-    ): string {
+    ): array {
         if (preg_match('/^(GET|POST|PUT|PATCH|DELETE)$/', $method) !== 1) {
             throw new InvalidContractException('HTTP binding method is not supported.');
         }
@@ -58,7 +61,21 @@ final class HttpRequestBinding
         $fields[] = $payload->contentType();
         $fields[] = $payload->contentEncoding ?? '';
         $fields[] = $payload->schemaRef ?? '';
-        $binding = CanonicalBinding::digest(self::DOMAIN, $fields);
+
+        return $fields;
+    }
+
+    /**
+     * @param array<string, string> $query
+     */
+    public static function digest(
+        string $method,
+        string $destination,
+        string $path,
+        array $query,
+        ApplicationPayload $payload,
+    ): string {
+        $binding = CanonicalBinding::digest(self::DOMAIN, self::fields($method, $destination, $path, $query, $payload));
         CanonicalBinding::assertVersion2($binding);
 
         return $binding;

@@ -6,7 +6,7 @@ Measured from this checkout and a fresh `composer install --no-dev` of the lockf
 |---|---:|---:|---:|
 | `gemvc/mesh-contracts` `src/` | 464 | 113 | 100352 |
 | `gemvc/mesh-identity` `src/` | 148 | 31 | 73747 |
-| `gemvc/mesh-http` `src/` | 112 | 22 | 57019 |
+| `gemvc/mesh-http` `src/` 0.2.1 candidate | 176 | 33 | 86990 |
 
 Production Composer install (`composer.json` + `composer.lock`, `--no-dev`):
 

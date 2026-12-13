@@ -1,6 +1,6 @@
 # GEMVC Mesh HTTP
 
-Synchronous authenticated HTTP between Mesh nodes. This package is an operational adapter. It depends on `gemvc/mesh-contracts` `^0.4` and `gemvc/mesh-identity` `^0.1.2`.
+Synchronous authenticated HTTP between Mesh nodes. This package is an operational adapter. It depends on `gemvc/mesh-contracts` `^0.4.1` and `gemvc/mesh-identity` `^0.1.3`. Workload-only Profile W matches 0.2.0. Optional Profile D user delegation is documented in [DELEGATION.md](DELEGATION.md).
 
 It does not implement HMAC, Ed25519, streaming, registry, or a general HTTP client for applications.
 
@@ -69,7 +69,7 @@ Loopback unit tests are not the acceptance test. `tests/Integration/TwoNodeSocke
 - Request payload 1 MiB, response payload 5 MiB (contracts).
 - Replay protection is process-local (`InMemoryReplayGuard`).
 - Streaming and large files are out of scope.
-- End-user authentication (`UserAuthenticator`) is not implemented. `user` and `user_and_workload` endpoints deny.
+- End-user JWT (`UserAuthenticator`) is not implemented in this package. With optional inbound delegation configured, `user` and `user_and_workload` require a verified user-delegation statement. Without that configuration they still deny.
 - DNS rebinding remains a residual risk on authorized plain HTTP **without** `allowedPeerAddresses`. Configure IP pins or use HTTPS. Destinations still come only from local configuration.
 - Live replay across PHP built-in server requests needs durable process state; `InMemoryReplayGuard` is one PHP process map.
 - PHP SAPI does not expose `php://input` for `multipart/form-data`. `CurlHttpTransport` still sends the exact multipart bytes.

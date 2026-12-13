@@ -4,21 +4,15 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "6c607935dc475c33552e81a6444eb426",
+    "content-hash": "66868c5266aa2521f61cbbfc772342ce",
     "packages": [
         {
             "name": "gemvc/mesh-contracts",
-            "version": "0.4.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/gemvc/mesh-contracts.git",
-                "reference": "fe96a95a1e084b2d9dd23bd2e22d145a5ba15a68"
-            },
+            "version": "0.4.1",
             "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/gemvc/mesh-contracts/zipball/fe96a95a1e084b2d9dd23bd2e22d145a5ba15a68",
-                "reference": "fe96a95a1e084b2d9dd23bd2e22d145a5ba15a68",
-                "shasum": ""
+                "type": "path",
+                "url": "../mesh-contracts",
+                "reference": "1ac3a3a2b53e2091fbb9d09c6a4965163a183b5c"
             },
             "require": {
                 "php": ">=8.2"
@@ -33,7 +27,29 @@
                     "Gemvc\\Mesh\\Contracts\\": "src/"
                 }
             },
-            "notification-url": "https://packagist.org/downloads/",
+            "autoload-dev": {
+                "psr-4": {
+                    "Gemvc\\Mesh\\Contracts\\Tests\\": "tests/"
+                }
+            },
+            "archive": {
+                "exclude": [
+                    "/tests",
+                    "/.github",
+                    "/.phpunit.cache",
+                    "/.phpunit.result.cache",
+                    "/phpunit.xml",
+                    "/phpstan.neon"
+                ]
+            },
+            "scripts": {
+                "phpstan": [
+                    "phpstan analyse --no-progress"
+                ],
+                "test": [
+                    "phpunit --no-coverage"
+                ]
+            },
             "license": [
                 "MIT"
             ],
@@ -55,25 +71,21 @@
                 "issues": "https://github.com/gemvc/mesh-contracts/issues",
                 "source": "https://github.com/gemvc/mesh-contracts"
             },
-            "time": "2026-12-13T13:13:37+00:00"
+            "transport-options": {
+                "relative": true
+            }
         },
         {
             "name": "gemvc/mesh-identity",
-            "version": "0.1.2",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/gemvc/mesh-identity.git",
-                "reference": "8eae9063cb637c498ab3dffcbcca547c57f7ccf7"
-            },
+            "version": "0.1.3",
             "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/gemvc/mesh-identity/zipball/8eae9063cb637c498ab3dffcbcca547c57f7ccf7",
-                "reference": "8eae9063cb637c498ab3dffcbcca547c57f7ccf7",
-                "shasum": ""
+                "type": "path",
+                "url": "../mesh-identity",
+                "reference": "346ce760ed2f9be0d6f914e52b6205a651fcf26f"
             },
             "require": {
                 "ext-openssl": "*",
-                "gemvc/mesh-contracts": "^0.4",
+                "gemvc/mesh-contracts": "^0.4.1",
                 "php": ">=8.2"
             },
             "require-dev": {
@@ -86,7 +98,29 @@
                     "Gemvc\\Mesh\\Identity\\": "src/"
                 }
             },
-            "notification-url": "https://packagist.org/downloads/",
+            "autoload-dev": {
+                "psr-4": {
+                    "Gemvc\\Mesh\\Identity\\Tests\\": "tests/"
+                }
+            },
+            "archive": {
+                "exclude": [
+                    "/tests",
+                    "/.github",
+                    "/.phpunit.cache",
+                    "/.phpunit.result.cache",
+                    "/phpunit.xml",
+                    "/phpstan.neon"
+                ]
+            },
+            "scripts": {
+                "phpstan": [
+                    "phpstan analyse --no-progress"
+                ],
+                "test": [
+                    "phpunit --no-coverage"
+                ]
+            },
             "license": [
                 "MIT"
             ],
@@ -96,19 +130,17 @@
                     "homepage": "https://www.gemvc.de"
                 }
             ],
-            "description": "RS256 enrollment, membership, and workload authentication for GEMVC Mesh. No HTTP transport.",
+            "description": "RS256 enrollment, membership, workload authentication, and user delegation for GEMVC Mesh. No HTTP transport.",
             "keywords": [
-                "JWS",
                 "gemvc",
                 "identity",
+                "jws",
                 "mesh",
                 "rs256"
             ],
-            "support": {
-                "issues": "https://github.com/gemvc/mesh-identity/issues",
-                "source": "https://github.com/gemvc/mesh-identity/tree/0.1.2"
-            },
-            "time": "2026-12-13T13:15:47+00:00"
+            "transport-options": {
+                "relative": true
+            }
         }
     ],
     "packages-dev": [

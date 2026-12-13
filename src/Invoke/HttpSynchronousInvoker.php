@@ -16,17 +16,23 @@ use Gemvc\Mesh\Contracts\Identity\NetworkId;
 use Gemvc\Mesh\Contracts\Manifest\TransportKind;
 use Gemvc\Mesh\Contracts\Node\CapabilitySet;
 use Gemvc\Mesh\Contracts\Node\NodeCapability;
+use Gemvc\Mesh\Contracts\Delegation\DelegationBinding;
 use Gemvc\Mesh\Contracts\Security\AuthorizationDecision;
+use Gemvc\Mesh\Contracts\Security\DelegatedUserContext;
 use Gemvc\Mesh\Contracts\Security\PermissionEvaluator;
+use Gemvc\Mesh\Contracts\Security\VerifiedUserContext;
 use Gemvc\Mesh\Contracts\Transport\HeaderMap;
 use Gemvc\Mesh\Contracts\Transport\InvocationRequest;
 use Gemvc\Mesh\Contracts\Transport\InvocationResponse;
 use Gemvc\Mesh\Contracts\Transport\SynchronousInvoker;
 use Gemvc\Mesh\Http\Binding\HttpRequestBinding;
+use Gemvc\Mesh\Http\Delegation\OutboundDelegationSupport;
+use Gemvc\Mesh\Http\Delegation\UserDelegationCall;
 use Gemvc\Mesh\Http\Destination\DestinationGuard;
 use Gemvc\Mesh\Http\Destination\DestinationPolicyLookup;
 use Gemvc\Mesh\Http\Destination\TransportPolicy;
 use Gemvc\Mesh\Http\Headers\MeshHttpHeaders;
+use Gemvc\Mesh\Http\Headers\MeshSecurityHeaders;
 use Gemvc\Mesh\Http\Identity\LocalWorkload;
 use Gemvc\Mesh\Http\Payload\ContentMetadata;
 use Gemvc\Mesh\Http\Routing\LogicalRouteResolver;
@@ -34,6 +40,7 @@ use Gemvc\Mesh\Http\Routing\StaticServiceResolver;
 use Gemvc\Mesh\Http\Transport\HttpRoundTrip;
 use Gemvc\Mesh\Http\Transport\OutboundHttpRequest;
 use Gemvc\Mesh\Identity\Clock\InstantClock;
+use Gemvc\Mesh\Identity\Crypto\Base64Url;
 use Gemvc\Mesh\Identity\Workload\WorkloadProof;
 
 final class HttpSynchronousInvoker implements SynchronousInvoker
@@ -54,10 +61,29 @@ final class HttpSynchronousInvoker implements SynchronousInvoker
         private readonly NetworkId $networkId,
         private readonly DestinationTrust $destinations,
         private readonly ?DestinationPolicyLookup $policies = null,
+        private readonly ?OutboundDelegationSupport $delegation = null,
     ) {
     }
 
     public function invoke(InvocationRequest $request): InvocationResponse
+    {
+        if ($request->subject instanceof VerifiedUserContext || $request->subject instanceof DelegatedUserContext) {
+            throw new AuthorizationDenied('User delegation must not be sent as a workload-only request.');
+        }
+
+        return $this->dispatch($request, null);
+    }
+
+    public function invokeDelegated(InvocationRequest $request, UserDelegationCall $user): InvocationResponse
+    {
+        if (!$this->delegation instanceof OutboundDelegationSupport) {
+            throw new AuthorizationDenied('User delegation is not configured.');
+        }
+
+        return $this->dispatch($request, $user);
+    }
+
+    private function dispatch(InvocationRequest $request, ?UserDelegationCall $user): InvocationResponse
     {
         $now = $this->clock->now();
         $effective = CapabilitySet::effective(
@@ -79,8 +105,11 @@ final class HttpSynchronousInvoker implements SynchronousInvoker
         $policy = $this->policyFor($target);
         DestinationGuard::assertAllowed($target->instance, $policy);
         $this->destinations->assertSendable($this->networkId, $target->instance, $now);
+        $subject = $user instanceof UserDelegationCall
+            ? new DelegatedUserContext($user->user, $this->localContext())
+            : $this->localContext();
         $decision = $this->permissions->evaluate(
-            $this->localContext(),
+            $subject,
             $target->endpoint->operation->policy,
         );
         if ($decision !== AuthorizationDecision::Allow) {
@@ -90,13 +119,54 @@ final class HttpSynchronousInvoker implements SynchronousInvoker
         if ($request->query !== []) {
             $url .= '?' . http_build_query($request->query, '', '&', PHP_QUERY_RFC3986);
         }
-        $binding = HttpRequestBinding::digest(
+        $fields = HttpRequestBinding::fields(
             $request->route->httpMethod->value,
             $request->route->serviceId->value,
             $target->endpoint->path,
             $request->query,
             $request->payload,
         );
+        $profileW = HttpRequestBinding::digest(
+            $request->route->httpMethod->value,
+            $request->route->serviceId->value,
+            $target->endpoint->path,
+            $request->query,
+            $request->payload,
+        );
+        $https = str_starts_with($url, 'https:');
+        $proofBinding = $profileW;
+        $delegationHeaders = [];
+        if ($user instanceof UserDelegationCall) {
+            if (!$this->delegation instanceof OutboundDelegationSupport) {
+                throw new AuthorizationDenied('User delegation is not configured.');
+            }
+            if (!$https && !$this->delegation->allowPlainHttpDelegation) {
+                throw new TransportException('User delegation requires HTTPS.');
+            }
+            $ttlSeconds = max(1, min(60, (int) ceil($request->deadlineSeconds)));
+            $statement = $this->delegation->issuer->issue(
+                $this->delegation->grant,
+                $user->user,
+                $this->localContext(),
+                $this->delegation->rolePermissions,
+                $request->route->serviceId->value,
+                $request->route->apiService,
+                $request->route->apiMethod,
+                $profileW,
+                $ttlSeconds,
+                $user->sourceUserExpiresAt,
+                $user->tenant,
+                $user->requestedPermissions,
+            );
+            $statementJson = $this->compactPayload($statement->material);
+            $proofBinding = DelegationBinding::profileD(
+                $fields,
+                $this->delegation->signedGrant->payloadJson,
+                $statementJson,
+            );
+            $delegationHeaders = MeshSecurityHeaders::encodeGrant($this->delegation->signedGrant);
+            $delegationHeaders[] = [MeshHttpHeaders::USER_DELEGATION, $statement->material];
+        }
         $nonce = bin2hex(random_bytes(16));
         $ttl = max(1, min(60, (int) ceil($request->deadlineSeconds)));
         $audience = $this->local->audienceFor($request->route->serviceId->value);
@@ -108,10 +178,9 @@ final class HttpSynchronousInvoker implements SynchronousInvoker
             $now,
             $ttl,
             $nonce,
-            $binding,
+            $proofBinding,
         );
-        $headers = $this->outgoingHeaders($request, $proof->material);
-        $https = str_starts_with($url, 'https:');
+        $headers = $this->outgoingHeaders($request, $proof->material, $delegationHeaders);
         $raw = $this->transport->execute(new OutboundHttpRequest(
             $request->route->httpMethod->value,
             $url,
@@ -132,7 +201,7 @@ final class HttpSynchronousInvoker implements SynchronousInvoker
             $raw,
             $payload,
             $audience,
-            $binding,
+            $proofBinding,
             $nonce,
             $this->networkId,
             $target->instance,
@@ -152,35 +221,14 @@ final class HttpSynchronousInvoker implements SynchronousInvoker
      */
     private function applicationHeaders(array $headers): array
     {
-        $kept = [];
-        foreach ($headers as $entry) {
-            $name = strtolower($entry[0]);
-            if (
-                $name === strtolower(MeshHttpHeaders::WORKLOAD_TOKEN)
-                || $name === strtolower(MeshHttpHeaders::RESPONSE_DOCUMENT)
-                || $name === strtolower(MeshHttpHeaders::RESPONSE_SIGNATURE)
-                || $name === strtolower(MeshHttpHeaders::SCHEMA_REF)
-                || $name === 'connection'
-                || $name === 'keep-alive'
-                || $name === 'transfer-encoding'
-                || $name === 'te'
-                || $name === 'trailer'
-                || $name === 'upgrade'
-                || $name === 'proxy-authorization'
-                || $name === 'proxy-authenticate'
-            ) {
-                continue;
-            }
-            $kept[] = $entry;
-        }
-
-        return $kept;
+        return MeshSecurityHeaders::stripSecurity($headers);
     }
 
     /**
+     * @param list<array{0: string, 1: string}> $delegationHeaders
      * @return list<array{0: string, 1: string}>
      */
-    private function outgoingHeaders(InvocationRequest $request, string $proof): array
+    private function outgoingHeaders(InvocationRequest $request, string $proof, array $delegationHeaders): array
     {
         foreach ($request->headers->entries as $entry) {
             $name = strtolower($entry[0]);
@@ -188,14 +236,33 @@ final class HttpSynchronousInvoker implements SynchronousInvoker
                 $name === strtolower(MeshHttpHeaders::WORKLOAD_TOKEN)
                 || $name === strtolower(MeshHttpHeaders::RESPONSE_DOCUMENT)
                 || $name === strtolower(MeshHttpHeaders::RESPONSE_SIGNATURE)
+                || $name === strtolower(MeshHttpHeaders::DELEGATOR_GRANT)
+                || $name === strtolower(MeshHttpHeaders::DELEGATOR_GRANT_SIGNATURE)
+                || $name === strtolower(MeshHttpHeaders::USER_DELEGATION)
+                || $name === 'x-user-id'
+                || $name === 'x-user-role'
+                || $name === 'x-tenant-id'
             ) {
                 throw new AuthenticationFailed('Caller identity headers are not accepted.');
             }
         }
         $headers = $request->headers->entries;
         $headers[] = [MeshHttpHeaders::WORKLOAD_TOKEN, $proof];
+        foreach ($delegationHeaders as $entry) {
+            $headers[] = $entry;
+        }
 
         return ContentMetadata::requestHeaders($request->payload, $headers);
+    }
+
+    private function compactPayload(string $token): string
+    {
+        $parts = explode('.', $token);
+        if (count($parts) !== 3 || $parts[1] === '') {
+            throw new AuthenticationFailed('User delegation statement is not a compact RS256 JWS.');
+        }
+
+        return Base64Url::decode($parts[1]);
     }
 
     private function resolveTarget(ResolveQuery $query, InvocationRequest $request): ResolvedTarget
