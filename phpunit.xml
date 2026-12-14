@@ -15,6 +15,7 @@
             <exclude>tests/Integration/raw-http-server.php</exclude>
             <exclude>tests/Integration/tls-server.php</exclude>
             <exclude>tests/Integration/http-echo.php</exclude>
+            <exclude>tests/Integration/limit-server.php</exclude>
         </testsuite>
     </testsuites>
 </phpunit>
